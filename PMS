@@ -1,0 +1,228 @@
+/* Simple Patient Management System in C
+   Features:
+   - Add patient
+   - List patients
+   - Search by ID
+   - Update record
+   - Delete record
+   - Save / Load to file ("patients.dat")
+   Simple array-based storage (max MAX_PATIENTS).
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_PATIENTS 200
+#define NAME_LEN 50
+#define DIAG_LEN 100
+#define PHONE_LEN 20
+#define DATAFILE "patients.dat"
+
+typedef struct {
+    int id;
+    char name[NAME_LEN];
+    int age;
+    char gender; // 'M' / 'F' / 'O'
+    char diagnosis[DIAG_LEN];
+    char phone[PHONE_LEN];
+    int is_used; // 0 = empty slot, 1 = used
+} Patient;
+
+void load_data(Patient patients[], int *count) {
+    FILE *fp = fopen(DATAFILE, "rb");
+    if (!fp) {
+        // no data file yet
+        *count = 0;
+        return;
+    }
+    fread(count, sizeof(int), 1, fp); // read count first
+    fread(patients, sizeof(Patient), *count, fp);
+    fclose(fp);
+}
+
+void save_data(Patient patients[], int count) {
+    FILE *fp = fopen(DATAFILE, "wb");
+    if (!fp) {
+        printf("Error: cannot open data file for writing.\n");
+        return;
+    }
+    fwrite(&count, sizeof(int), 1, fp); // save count so we know how many records
+    fwrite(patients, sizeof(Patient), count, fp);
+    fclose(fp);
+}
+
+int find_free_slot(Patient patients[], int max) {
+    for (int i = 0; i < max; ++i) {
+        if (!patients[i].is_used) return i;
+    }
+    return -1;
+}
+
+int find_index_by_id(Patient patients[], int max, int id) {
+    for (int i = 0; i < max; ++i) {
+        if (patients[i].is_used && patients[i].id == id) return i;
+    }
+    return -1;
+}
+
+void add_patient(Patient patients[], int max, int *count) {
+    if (*count >= max) {
+        printf("Patient list full (max %d).\n", max);
+        return;
+    }
+
+    int slot = find_free_slot(patients, max);
+    if (slot < 0) { printf("No free slot found.\n"); return; }
+
+    Patient p;
+    printf("Enter patient ID (integer): ");
+    if (scanf("%d", &p.id) != 1) { while (getchar()!='\n'); printf("Invalid input.\n"); return; }
+    if (find_index_by_id(patients, max, p.id) != -1) {
+        printf("ID already exists. Use update option instead.\n");
+        return;
+    }
+    while (getchar()!='\n'); // flush newline
+
+    printf("Enter name: ");
+    fgets(p.name, NAME_LEN, stdin);
+    p.name[strcspn(p.name, "\n")] = 0;
+
+    printf("Enter age: ");
+    if (scanf("%d", &p.age) != 1) { while (getchar()!='\n'); printf("Invalid input.\n"); return; }
+    while (getchar()!='\n');
+
+    printf("Enter gender (M/F/O): ");
+    p.gender = getchar();
+    while (getchar()!='\n');
+
+    printf("Enter diagnosis: ");
+    fgets(p.diagnosis, DIAG_LEN, stdin);
+    p.diagnosis[strcspn(p.diagnosis, "\n")] = 0;
+
+    printf("Enter phone: ");
+    fgets(p.phone, PHONE_LEN, stdin);
+    p.phone[strcspn(p.phone, "\n")] = 0;
+
+    p.is_used = 1;
+    patients[slot] = p;
+    (*count)++;
+    printf("Patient added successfully.\n");
+}
+
+void list_patients(Patient patients[], int max) {
+    int shown = 0;
+    printf("\n--- Patient List ---\n");
+    for (int i = 0; i < max; ++i) {
+        if (!patients[i].is_used) continue;
+        Patient *p = &patients[i];
+        printf("ID: %d | Name: %s | Age: %d | Gender: %c\n", p->id, p->name, p->age, p->gender);
+        printf("   Diagnosis: %s\n", p->diagnosis);
+        printf("   Phone: %s\n", p->phone);
+        printf("----------------------\n");
+        shown++;
+    }
+    if (!shown) printf("No patients to show.\n");
+}
+
+void search_patient(Patient patients[], int max) {
+    int id;
+    printf("Enter patient ID to search: ");
+    if (scanf("%d", &id) != 1) { while (getchar()!='\n'); printf("Invalid input.\n"); return; }
+    int idx = find_index_by_id(patients, max, id);
+    if (idx == -1) {
+        printf("Patient with ID %d not found.\n", id);
+        return;
+    }
+    Patient *p = &patients[idx];
+    printf("\nFound patient:\n");
+    printf("ID: %d\nName: %s\nAge: %d\nGender: %c\nDiagnosis: %s\nPhone: %s\n",
+           p->id, p->name, p->age, p->gender, p->diagnosis, p->phone);
+}
+
+void update_patient(Patient patients[], int max) {
+    int id;
+    printf("Enter patient ID to update: ");
+    if (scanf("%d", &id) != 1) { while (getchar()!='\n'); printf("Invalid input.\n"); return; }
+    int idx = find_index_by_id(patients, max, id);
+    if (idx == -1) {
+        printf("Patient with ID %d not found.\n", id);
+        return;
+    }
+    Patient *p = &patients[idx];
+    while (getchar()!='\n');
+
+    printf("Updating patient (leave blank to keep current)\n");
+    printf("Current name: %s\nEnter new name: ", p->name);
+    char buf[NAME_LEN];
+    fgets(buf, NAME_LEN, stdin);
+    if (buf[0] != '\n') { buf[strcspn(buf, "\n")] = 0; strncpy(p->name, buf, NAME_LEN); }
+
+    printf("Current age: %d\nEnter new age (or 0 to keep): ", p->age);
+    int newage;
+    if (scanf("%d", &newage) == 1) {
+        if (newage > 0) p->age = newage;
+    }
+    while (getchar()!='\n');
+
+    printf("Current gender: %c\nEnter new gender (M/F/O or press Enter to keep): ", p->gender);
+    int ch = getchar();
+    if (ch != '\n' && ch != EOF) { p->gender = (char)ch; while (getchar()!='\n'); }
+    else { /* kept */ }
+
+    printf("Current diagnosis: %s\nEnter new diagnosis: ", p->diagnosis);
+    fgets(buf, DIAG_LEN, stdin);
+    if (buf[0] != '\n') { buf[strcspn(buf, "\n")] = 0; strncpy(p->diagnosis, buf, DIAG_LEN); }
+
+    printf("Current phone: %s\nEnter new phone: ", p->phone);
+    fgets(buf, PHONE_LEN, stdin);
+    if (buf[0] != '\n') { buf[strcspn(buf, "\n")] = 0; strncpy(p->phone, buf, PHONE_LEN); }
+
+    printf("Patient updated.\n");
+}
+
+void delete_patient(Patient patients[], int max, int *count) {
+    int id;
+    printf("Enter patient ID to delete: ");
+    if (scanf("%d", &id) != 1) { while (getchar()!='\n'); printf("Invalid input.\n"); return; }
+    int idx = find_index_by_id(patients, max, id);
+    if (idx == -1) {
+        printf("Patient with ID %d not found.\n", id);
+        return;
+    }
+    patients[idx].is_used = 0; // mark free
+    (*count)--;
+    printf("Patient deleted.\n");
+}
+
+int main() {
+    Patient patients[MAX_PATIENTS];
+    // init
+    for (int i = 0; i < MAX_PATIENTS; ++i) patients[i].is_used = 0;
+    int count = 0;
+
+    // try load existing data
+    load_data(patients, &count);
+
+    int choice;
+    while (1) {
+        printf("\n--- Patient Management ---\n");
+        printf("1. Add patient\n2. List all patients\n3. Search patient by ID\n4. Update patient\n5. Delete patient\n6. Save data\n7. Exit\n");
+        printf("Enter choice: ");
+        if (scanf("%d", &choice) != 1) { while (getchar()!='\n'); printf("Invalid input.\n"); continue; }
+        switch (choice) {
+            case 1: add_patient(patients, MAX_PATIENTS, &count); break;
+            case 2: list_patients(patients, MAX_PATIENTS); break;
+            case 3: search_patient(patients, MAX_PATIENTS); break;
+            case 4: update_patient(patients, MAX_PATIENTS); break;
+            case 5: delete_patient(patients, MAX_PATIENTS, &count); break;
+            case 6: save_data(patients, count); printf("Data saved to '%s'.\n", DATAFILE); break;
+            case 7: 
+                save_data(patients, count);
+                printf("Data saved. Exiting.\n");
+                exit(0);
+            default: printf("Invalid choice.\n");
+        }
+    }
+    return 0;
+}
